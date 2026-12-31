@@ -3,9 +3,9 @@
 #        merged-chat-timeline import <folder>  (build the index)
 #        merged-chat-timeline view <folder>
 
-# Where the index goes. It holds message text: keep it somewhere private. Default:
-# ~/.local/share/merged-chat-timeline/<folder name>.db
-# database = "~/.local/share/merged-chat-timeline/my-logs.db"
+# Where the index goes. It holds message text: keep it somewhere private. A relative path is inside this folder.
+# Default: ~/.local/share/merged-chat-timeline/<folder name>.db
+# database = "index.db"
 
 [time]
 # Many logs record only the wall clock of the computer or phone that wrote them. Name that zone here.

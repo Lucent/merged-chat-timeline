@@ -101,7 +101,7 @@ class Archive:
         self.raw = c
         here = os.path.dirname(os.path.abspath(self.config_path))
         default_db = os.path.join('~', '.local', 'share', 'merged-chat-timeline', re.sub(r'\W+', '-', os.path.basename(self.root)).strip('-') + '.db')
-        self.db = os.path.expanduser(c.get('database', default_db))
+        self.db = os.path.join(self.root, os.path.expanduser(c.get('database', default_db)))   # relative: inside the archive
         t = c.get('time', {})
         self.wall_zone = zoneinfo.ZoneInfo(t.get('wall_clock', 'UTC'))
         then = t.get('then') or [['1970-01-01', t.get('wall_clock', 'UTC')]]

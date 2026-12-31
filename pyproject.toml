@@ -3,7 +3,7 @@ name = "merged-chat-timeline"
 version = "0.1.0"
 description = "A lifetime of chat logs and exports in one index: every copy merged, everyone on one timeline, browsed in a terminal"
 readme = "README.md"
-license = { text = "MIT" }
+license = { text = "GPL-3.0-only" }
 requires-python = ">=3.11"
 dependencies = []
 

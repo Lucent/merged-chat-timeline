@@ -19,6 +19,7 @@ def main(argv=None):
     ap.add_argument('archive', nargs='?', default=os.environ.get('CHAT_ARCHIVE'))
     ap.add_argument('--config', help='archive.toml elsewhere than the archive folder')
     ap.add_argument('--limit', type=int, help='import only the first N files (testing)')
+    ap.add_argument('--demo', action='store_true', help='view with every name replaced by a made-up one (screenshots)')
     a = ap.parse_args(argv)
     root = a.archive or find_root('.')
     ar = Archive(root, a.config)
@@ -29,7 +30,7 @@ def main(argv=None):
         build(ar, limit=a.limit)
     elif a.command == 'view':
         from .viewer import run
-        run(ar)
+        run(ar, demo=a.demo)
     elif a.command == 'suggest':
         from .suggest import main as suggest
         suggest(ar)

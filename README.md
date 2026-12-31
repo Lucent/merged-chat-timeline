@@ -110,6 +110,17 @@ you go in `[me]` in `archive.toml` or in `me.tsv`. Both files are read when the 
 - Links are underlined and clickable (OSC 8: ctrl+click in most terminals), and media links open the local
   downloaded copy when there is one.
 
+- `view --demo` replaces every name with a made-up one, the same one each time, for screenshots. Names inside the
+  messages themselves stay, so pick a conversation without them.
+
+## Tests
+
+```
+python3 -m unittest discover tests
+```
+
+They import a small made-up archive and open it in a real terminal.
+
 ## License
 
-MIT.
+GPL-3.0. See [LICENSE](LICENSE).

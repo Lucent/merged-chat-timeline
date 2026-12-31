@@ -8,7 +8,7 @@ Keys  Tab switch pane   c/C next/previous view: all people, each network, channe
 Mouse  click a person, a message, a link, a year on the ruler or a spot on the scrollbar map; the wheel scrolls.
 Maps read at start-up (edit, then restart; no rebuild): people.tsv, me.tsv next to archive.toml.
 """
-import bisect, collections, curses, datetime, fnmatch, os, re, shutil, sqlite3, subprocess, sys, unicodedata
+import bisect, collections, curses, datetime, fnmatch, hashlib, os, re, shutil, sqlite3, subprocess, sys, unicodedata
 
 from . import links
 from .config import Archive, key, fold
@@ -134,11 +134,39 @@ def open_url(url):
     subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+FAKE_FIRST = ('Ada', 'Ben', 'Cleo', 'Dev', 'Elin', 'Finn', 'Gwen', 'Hugo', 'Ines', 'Joel', 'Kira', 'Leon', 'Mara', 'Nils',
+              'Orla', 'Pavel', 'Quinn', 'Rosa', 'Sven', 'Tess', 'Umar', 'Vera', 'Wade', 'Xena', 'Yuki', 'Zed', 'Alma',
+              'Bruno', 'Cara', 'Dario', 'Edie', 'Fiona', 'Gil', 'Hana', 'Ivo', 'June', 'Kai', 'Lotte', 'Milo', 'Nora')
+FAKE_LAST = ('Abbott', 'Baird', 'Castellano', 'Dunmore', 'Eklund', 'Farrow', 'Gallo', 'Hartigan', 'Ibarra', 'Jensen',
+             'Kowalski', 'Lindqvist', 'Moreau', 'Nakamura', 'Okafor', 'Pettersen', 'Quayle', 'Rinaldi', 'Sato', 'Thorne',
+             'Ulrich', 'Varga', 'Whitlock', 'Yilmaz', 'Zeller', 'Ashby', 'Brennan', 'Costa', 'Delgado', 'Egan')
+
+
+def fake_name(name):
+    """A made-up name that stands in for name, the same one every time (view --demo). Handles stay handle-shaped,
+    e-mail addresses keep their domain, full names become other full names."""
+    if not name:
+        return name
+    h = int.from_bytes(hashlib.blake2b(key(name).encode(), digest_size=4).digest(), 'big')
+    first, last = FAKE_FIRST[h % len(FAKE_FIRST)], FAKE_LAST[(h >> 8) % len(FAKE_LAST)]
+    if '@' in name:
+        return f'{first.lower()}.{last.lower()}@{name.rsplit("@", 1)[1]}'
+    if ' ' in name.strip() or FULL_NAME.match(name):
+        return f'{first} {last}'
+    if name.isalpha() and name[0].isupper():            # Mom, Dad, a first name
+        return first
+    if name.startswith('#'):
+        return '#' + last.lower()
+    return f'{first.lower()}{last.lower()[:3]}{h % 100:02d}' if any(c.isdigit() for c in name) else first.lower() + last.lower()[:4]
+
+
 class Viewer:
     HELP = '(Tab) pane  (a)ll  (w)hen  (c)ycle  find (/)here (?)all  (g)oto  (p)rovenance  (o)pen  (S)tatus  time(z)one  (q)uit'
 
-    def __init__(self, scr, archive):
+    def __init__(self, scr, archive, demo=False):
         self.scr, self.ar = scr, archive
+        self.demo = demo
+        self.fake = fake_name if demo else (lambda n: n)   # --demo: every shown name replaced by a made-up one
         self.db = sqlite3.connect(f'file:{archive.db}?mode=ro', uri=True)
         v = archive.raw.get('viewer', {})
         self.gap_days = v.get('gap_days', GAP_DAYS)
@@ -268,6 +296,7 @@ class Viewer:
                 continue
             person = None if kind == 'channel' else self.person_of(net, contact)
             name = contact if kind == 'channel' else person or self.their_name(names, contact)
+            name = self.fake(name)
             self.conv_name[cid] = self.label[cid] = name
             if kind == 'channel':
                 self.group_conv.add(cid)
@@ -423,7 +452,7 @@ class Viewer:
             spk = IRC_MODE.sub('', spk or '') or spk
             side = ('me' if d == 'out' else 'them' if d == 'in' else 'sys' if d == 'sys'
                     else 'me' if self.ar.is_owner(spk, self.me) else 'them')
-            m = (ts, prec, side, self.ar.short(spk) or (self.conv_name.get(cid) if side == 'them' else ''), text, nsrc, cid)
+            m = (ts, prec, side, self.fake(self.ar.short(spk)) or (self.conv_name.get(cid) if side == 'them' else ''), text, nsrc, cid)
             self.cache[mid] = m
         return m
 
@@ -617,7 +646,7 @@ class Viewer:
             for net, k in self.db.execute(f'SELECT network, contact FROM convs WHERE id IN ({",".join("?" * len(c[6]))}) '
                                           'ORDER BY n DESC', c[6]):
                 col = self.net_attr.get(net, 0)
-                pieces += [(f'{NET_GLYPH.get(net, "?")}:', base | col), (f'{self.ar.short(k)} ', (base & ~curses.A_BOLD) | col)]
+                pieces += [(f'{NET_GLYPH.get(net, "?")}:', base | col), (f'{self.fake(self.ar.short(k))} ', (base & ~curses.A_BOLD) | col)]
             pieces.append((f' {len(self.mids)} messages  times: {self.zones[self.zone_mode]}', base & ~curses.A_BOLD))
         else:
             return
@@ -941,6 +970,8 @@ class Viewer:
                                'JOIN sources s ON s.id=r.src JOIN msgs m ON m.id=r.mid WHERE r.mid=? ORDER BY r.id', (mid,)).fetchall()
         lines = [f'Message {mid}: {len(rows)} source(s)', '']
         for path, fmt, pos, ts, prec, naive, spk, shown in rows:
+            if self.demo:                                # paths carry account names too
+                path, spk = '…' + os.path.splitext(path)[1], spk[:1] + self.fake(spk[1:])
             d = datetime.datetime.fromtimestamp(ts, UTC).strftime('%Y-%m-%d %H:%M:%S UTC') if ts is not None else 'no time'
             how = {4: 'exact', 3: 'line clock', 1: 'session start', 0: 'guessed'}.get(prec, '?') + \
                 (f', wall clock read as {self.ar.wall_zone.key}' if naive else '')
@@ -1135,10 +1166,10 @@ class Viewer:
                     self.focus = 0
 
 
-def run(archive):
+def run(archive, demo=False):
     import locale
     locale.setlocale(locale.LC_ALL, '')
     if not os.path.exists(archive.db):
         sys.exit(f'{archive.db} missing: run "merged-chat-timeline import" first')
     os.environ.setdefault('ESCDELAY', '25')
-    curses.wrapper(lambda scr: Viewer(scr, archive).run())
+    curses.wrapper(lambda scr: Viewer(scr, archive, demo).run())
